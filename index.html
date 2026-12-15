@@ -48,8 +48,26 @@
     .eyebrow { color: var(--green); font-size: .76rem; font-weight: 750; letter-spacing: .11em; margin: 0 0 .3rem; }
     h1 { color: var(--ink); font-size: clamp(1.9rem, 6vw, 2.45rem); line-height: 1.15; margin: 0; }
     .page-intro { color: var(--muted); margin: .6rem 0 0; max-width: 37rem; }
-    .header-art { flex: 0 0 auto; width: 5.25rem; height: 5.25rem; display: grid; place-items: center; border-radius: 50%; background: #d5ebe1; }
-    .header-art svg { width: 3.5rem; height: 3.5rem; }
+    .header-art {
+      position: relative; display: block; flex: 0 0 auto; width: 6rem; height: 6rem; overflow: hidden;
+      border: 2px dashed #82ad9c; border-radius: 1rem; background: #edf7f2; cursor: pointer;
+    }
+    .header-art:focus-within { outline: 3px solid #167a6b; outline-offset: 3px; }
+    .header-art input {
+      position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+    }
+    .header-art input:disabled { cursor: not-allowed; }
+    .header-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .header-art img[hidden] { display: none; }
+    .photo-tooltip {
+      position: absolute; inset: auto .3rem .3rem; z-index: 1; padding: .25rem .35rem;
+      border-radius: .4rem; background: rgba(23, 59, 54, .92); color: white; text-align: center;
+      font-size: .72rem; line-height: 1.25; opacity: 0; transform: translateY(.2rem);
+      transition: opacity .15s ease, transform .15s ease; pointer-events: none;
+    }
+    .header-art:hover .photo-tooltip, .header-art:focus-within .photo-tooltip { opacity: 1; transform: translateY(0); }
+    .photo-status { color: var(--muted); font-size: .9rem; margin: -.55rem 0 1rem; }
+    #remove-patient-photo { margin-left: .35rem; border: 0; background: none; color: var(--green-dark); text-decoration: underline; cursor: pointer; font: inherit; }
     section { margin-top: 1.25rem; }
     #signed-out, #record, #error {
       background: var(--paper); border: 1px solid var(--line); border-radius: 1rem;
@@ -115,8 +133,7 @@
     .error { color: #8b332c; background: #fff7f4 !important; border-color: #e6c5bf !important; }
     @media (max-width: 34rem) {
       main { width: min(100% - 1.2rem, 52rem); padding-top: 1rem; }
-      .header-art { width: 3.75rem; height: 3.75rem; }
-      .header-art svg { width: 2.65rem; height: 2.65rem; }
+      .header-art { width: 4.5rem; height: 4.5rem; }
       .section-heading { align-items: flex-start; flex-wrap: wrap; }
       .patient-details { font-size: 1.05rem; }
     }
@@ -133,13 +150,11 @@
         <h1>My summary</h1>
         <p class="page-intro">A clear view of your health information, all in one place.</p>
       </div>
-      <div class="header-art" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="32" cy="32" r="29" fill="#B7DCCB"/>
-          <path d="M32 17v30M17 32h30" stroke="#236B5E" stroke-width="7" stroke-linecap="round"/>
-          <circle cx="49" cy="15" r="6" fill="#E8B86A"/>
-        </svg>
-      </div>
+      <label class="header-art" id="patient-photo-slot" data-hint="Sign in to upload a photo" title="Sign in to upload a photo">
+        <input id="patient-photo-input" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose a profile photo" disabled>
+        <img id="patient-photo-preview" alt="Preview of your selected profile photo" hidden>
+        <span class="photo-tooltip">Upload a photo</span>
+      </label>
     </header>
 
     <section id="signed-out">
@@ -151,6 +166,10 @@
     </section>
 
     <section id="record" hidden>
+      <p id="photo-status" class="photo-status" role="status" hidden>
+        Your selected photo will be included in the Patient record inside the encrypted Health Link.
+        <button id="remove-patient-photo" type="button">Remove photo</button>
+      </p>
       <p class="patient-details">
         <span><button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button></span>
         <span class="patient-separator" aria-hidden="true">•</span>
@@ -186,6 +205,7 @@
     var params = new URLSearchParams(location.search);
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
     var summary = null;
+    var selectedPatientPhoto = null;
 
     FHIR.oauth2.ready()
       .then(loadSummary)
@@ -252,6 +272,10 @@
     function showSummary(data) {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
+      var photoInput = document.getElementById("patient-photo-input");
+      photoInput.disabled = false;
+      document.getElementById("patient-photo-slot").dataset.hint = "Upload or change your photo";
+      document.getElementById("patient-photo-slot").title = "Upload or change your photo";
       var patient = data.patient;
       var nameButton = document.getElementById("patient-name");
       var nameParts = formatPrivacyName(patient);
@@ -271,6 +295,39 @@
       fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); });
       fillList("results", data.results, resultLine);
     }
+
+    // This reads the selected local photo, creates a small preview and keeps it ready for the encrypted Health Link.
+    document.getElementById("patient-photo-input").addEventListener("change", async function (event) {
+      var file = event.target.files && event.target.files[0];
+      if (!file) return;
+      var status = document.getElementById("photo-status");
+      try {
+        selectedPatientPhoto = await preparePatientPhoto(file);
+        var preview = document.getElementById("patient-photo-preview");
+        preview.src = "data:" + selectedPatientPhoto.contentType + ";base64," + selectedPatientPhoto.data;
+        preview.hidden = false;
+        status.hidden = false;
+        document.getElementById("patient-photo-slot").dataset.hint = "Change your photo";
+        document.getElementById("patient-photo-slot").title = "Change your photo";
+      } catch (error) {
+        selectedPatientPhoto = null;
+        status.hidden = false;
+        status.textContent = error.message || "We could not read that image. Choose a JPEG, PNG, or WebP image under 20 MB.";
+      }
+    });
+
+    // This removes the chosen image from the page and from the next Health Link.
+    document.getElementById("remove-patient-photo").addEventListener("click", function () {
+      selectedPatientPhoto = null;
+      var input = document.getElementById("patient-photo-input");
+      input.value = "";
+      var preview = document.getElementById("patient-photo-preview");
+      preview.removeAttribute("src");
+      preview.hidden = true;
+      document.getElementById("photo-status").hidden = true;
+      document.getElementById("patient-photo-slot").dataset.hint = "Upload or change your photo";
+      document.getElementById("patient-photo-slot").title = "Upload or change your photo";
+    });
 
     document.getElementById("expand-all").addEventListener("click", toggleAllSections);
     document.getElementById("patient-name").addEventListener("click", togglePrivateDetail);
@@ -353,6 +410,45 @@
       });
     }
 
+    // This reads the chosen image, resizes it for a lightweight Patient.photo attachment, and returns base64 data for the Health Link.
+    async function preparePatientPhoto(file) {
+      if (!/^image\\/(jpeg|png|webp)$/i.test(file.type)) {
+        throw new Error("Choose a JPEG, PNG, or WebP image.");
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        throw new Error("Choose an image smaller than 20 MB.");
+      }
+      var bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+      } catch (error) {
+        throw new Error("We could not open that image. Please choose another file.");
+      }
+      var maxDimension = 640;
+      var scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      var context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if (bitmap.close) bitmap.close();
+      var blob = await new Promise(function (resolve) {
+        canvas.toBlob(resolve, "image/jpeg", 0.82);
+      });
+      if (!blob) throw new Error("We could not prepare that image. Please choose another file.");
+      var dataUrl = await new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(reader.result); };
+        reader.onerror = function () { reject(new Error("We could not read that image.")); };
+        reader.readAsDataURL(blob);
+      });
+      return {
+        contentType: "image/jpeg",
+        data: String(dataUrl).split(",")[1],
+        title: "Patient profile photo"
+      };
+    }
+
     // SMART Health Link: encrypt the IPS, host it on the public SHL demo API,
     // then put that short manifest URL in the link. Spec:
     // https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html
@@ -414,7 +510,10 @@
 
     // This reads the expanded-section choices, includes the full Patient name and birthDate, and adds only selected clinical resources to the shared IPS.
     function ipsBundle(data, includedSections) {
-      var patient = data.patient;
+      var patient = JSON.parse(JSON.stringify(data.patient));
+      if (selectedPatientPhoto) {
+        patient.photo = [selectedPatientPhoto];
+      }
       var entries = [entry(patient)];
       var compositionSections = [];
       var sectionDefinitions = [
