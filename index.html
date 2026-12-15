@@ -24,7 +24,8 @@
     .section-heading h2 { margin: 0; }
     .result-within-range { color: #067647; }
     .result-near-range { color: #8a5700; }
-    .result-out-of-range { color: #b42318; }
+    .result-out-of-range { color: #b42318; font-weight: 600; }
+    .result-unclassified { color: #444; }
     .patient-details { font-size: 1.2rem; line-height: 1.6; font-weight: 700; display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .5rem 0 1.25rem; }
     .patient-details > span { display: inline-block; }
   </style>
@@ -241,6 +242,7 @@
         li.textContent = row.text;
         if (row.status && row.status.label) {
           li.className = row.status.className;
+          li.style.color = row.status.color;
           li.textContent += " — " + row.status.label;
         }
         list.appendChild(li);
@@ -421,12 +423,15 @@
       statuses = statuses.filter(Boolean);
       if (!statuses.length) return null;
       if (statuses.some(function (status) { return status.className === "result-out-of-range"; })) {
-        return { className: "result-out-of-range", label: "Outside reference range" };
+        return { className: "result-out-of-range", color: "#b42318", label: "Outside reference range" };
       }
       if (statuses.some(function (status) { return status.className === "result-near-range"; })) {
-        return { className: "result-near-range", label: "Near reference range boundary" };
+        return { className: "result-near-range", color: "#8a5700", label: "Near reference range boundary" };
       }
-      return { className: "result-within-range", label: "Within reference range" };
+      if (statuses.some(function (status) { return status.className === "result-within-range"; })) {
+        return { className: "result-within-range", color: "#067647", label: "Within reference range" };
+      }
+      return { className: "result-unclassified", color: "#444", label: "Reference range not provided" };
     }
 
     // This reads one value, its interpretation, and its reference bounds; the student sees its status or no status when the server provides no range.
@@ -446,7 +451,8 @@
         return (range.low && Number.isFinite(Number(range.low.value))) || (range.high && Number.isFinite(Number(range.high.value)));
       });
       if (!usableRanges.length) {
-        return codes.indexOf("N") >= 0 ? { className: "result-within-range" } : null;
+        if (codes.indexOf("N") >= 0) return { className: "result-within-range" };
+        return { className: "result-unclassified" };
       }
       var inAnyRange = false;
       var nearAnyBoundary = false;
