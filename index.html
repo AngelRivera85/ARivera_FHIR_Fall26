@@ -22,8 +22,9 @@
     details.health-section summary:focus-visible, button:focus-visible { outline: 3px solid #155eef; outline-offset: 2px; }
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .section-heading h2 { margin: 0; }
-    .patient-details { font-size: 1.2rem; line-height: 1.6; font-weight: 700; display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .5rem 0 1.25rem; }
+    .patient-details { font-size: 1.2rem; line-height: 1.6; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .35rem; margin: .5rem 0 1.25rem; }
     .patient-details > span { display: inline-block; }
+    .patient-separator { font-size: 1.2em; padding: 0 .1rem; }
   </style>
 </head>
 <body>
@@ -41,7 +42,7 @@
     <section id="record" hidden>
       <p class="patient-details">
         <span><button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button></span>
-        <span aria-hidden="true">·</span>
+        <span class="patient-separator" aria-hidden="true">•</span>
         <span><button id="patient-dob" class="identity-toggle" type="button" aria-expanded="false"></button></span>
         <span aria-hidden="true">·</span>
         <span id="patient-sex"></span>
@@ -150,7 +151,7 @@
       dobButton.textContent = formatBirthDate(patient.birthDate, false);
       dobButton.dataset.private = formatBirthDate(patient.birthDate, false);
       dobButton.dataset.full = formatBirthDate(patient.birthDate, true);
-      var sex = patient.gender || "Sex not recorded";
+      var sex = String(patient.gender || "Sex not recorded").trim().toLowerCase();
       document.getElementById("patient-sex").textContent = sex.charAt(0).toUpperCase() + sex.slice(1);
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
