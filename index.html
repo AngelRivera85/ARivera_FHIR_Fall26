@@ -17,6 +17,9 @@
     .error { color: #8a1f1f; }
     .muted { color: #444; }
     #qr { display: none; margin-top: 0.75rem; }
+    details.health-section { border: 1px solid #bbb; border-radius: .35rem; margin: .6rem 0; padding: .7rem .9rem; }
+    details.health-section summary { cursor: pointer; font-weight: 600; }
+    details.health-section summary:focus-visible, button:focus-visible { outline: 3px solid #155eef; outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -35,16 +38,12 @@
       <h2>Patient</h2>
       <p><button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button><span> · </span><button id="patient-dob" class="identity-toggle" type="button" aria-expanded="false"></button><span id="identity-details"></span></p>
 
-      <h2>Problems</h2>
-      <ul id="problems"></ul>
-      <h2>Allergies</h2>
-      <ul id="allergies"></ul>
-      <h2>Medications</h2>
-      <ul id="medications"></ul>
-      <h2>Immunizations</h2>
-      <ul id="immunizations"></ul>
-      <h2>Results</h2>
-      <ul id="results"></ul>
+      <h2>Health information</h2>
+      <details class="health-section" id="section-problems"><summary>Medical History</summary><ul id="problems"></ul></details>
+      <details class="health-section" id="section-allergies"><summary>Allergies</summary><ul id="allergies"></ul></details>
+      <details class="health-section" id="section-medications"><summary>Medications</summary><ul id="medications"></ul></details>
+      <details class="health-section" id="section-immunizations"><summary>Immunizations</summary><ul id="immunizations"></ul></details>
+      <details class="health-section" id="section-results"><summary>Results</summary><ul id="results"></ul></details>
 
       <section>
         <h2>SMART Health Link</h2>
@@ -79,10 +78,21 @@
     });
 
     document.getElementById("share").addEventListener("click", function () {
-      createHealthLink(summary).catch(function (error) {
+      createHealthLink(summary, getExpandedSections()).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
     });
+
+    // This reads each section's open state when the patient creates a link; only expanded sections will be included.
+    function getExpandedSections() {
+      return {
+        problems: document.getElementById("section-problems").open,
+        allergies: document.getElementById("section-allergies").open,
+        medications: document.getElementById("section-medications").open,
+        immunizations: document.getElementById("section-immunizations").open,
+        results: document.getElementById("section-results").open
+      };
+    }
 
     // The sandbox does not implement Patient/$summary. These reads are the
     // sections of an International Patient Summary, scoped to the signed-in patient.
@@ -191,11 +201,11 @@
     // SMART Health Link: encrypt the IPS, host it on the public SHL demo API,
     // then put that short manifest URL in the link. Spec:
     // https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html
-    async function createHealthLink(data) {
+    async function createHealthLink(data, includedSections) {
       var status = document.getElementById("share-status");
       status.textContent = "Encrypting the summary…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-      var bundle = ipsBundle(data);
+      var bundle = ipsBundle(data, includedSections);
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
       var key = base64url(keyBytes);
       var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
@@ -247,15 +257,24 @@
       });
     }
 
-    function ipsBundle(data) {
+    // This reads the expanded-section choices, includes the full Patient name and birthDate, and adds only selected clinical resources to the shared IPS.
+    function ipsBundle(data, includedSections) {
       var patient = data.patient;
       var entries = [entry(patient)];
-      var problems = data.problems.map(entry);
-      var allergies = data.allergies.map(entry);
-      var medications = data.medications.map(entry);
-      var immunizations = data.immunizations.map(entry);
-      var results = data.results.map(entry);
-      entries = entries.concat(problems, allergies, medications, immunizations, results);
+      var compositionSections = [];
+      var sectionDefinitions = [
+        { key: "problems", title: "Medical History", code: "11450-4" },
+        { key: "allergies", title: "Allergies", code: "48765-2" },
+        { key: "medications", title: "Medications", code: "10160-0" },
+        { key: "immunizations", title: "Immunizations", code: "11369-6" },
+        { key: "results", title: "Results", code: "30954-2" }
+      ];
+      sectionDefinitions.forEach(function (definition) {
+        if (!includedSections[definition.key]) return;
+        var resources = (data[definition.key] || []).map(entry);
+        entries = entries.concat(resources);
+        compositionSections.push(section(definition.title, definition.code, resources));
+      });
 
       var composition = {
         resourceType: "Composition",
@@ -265,13 +284,7 @@
         date: new Date().toISOString(),
         title: "International Patient Summary",
         author: [{ display: "SMART Patient App" }],
-        section: [
-          section("Problems", "11450-4", problems),
-          section("Allergies and intolerances", "48765-2", allergies),
-          section("Medications", "10160-0", medications),
-          section("Immunizations", "11369-6", immunizations),
-          section("Results", "30954-2", results)
-        ]
+        section: compositionSections
       };
       entries.unshift(entry(composition));
 
