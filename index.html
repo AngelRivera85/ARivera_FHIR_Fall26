@@ -22,8 +22,9 @@
     details.health-section summary:focus-visible, button:focus-visible { outline: 3px solid #155eef; outline-offset: 2px; }
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .section-heading h2 { margin: 0; }
-    .patient-details { font-size: 1.2rem; line-height: 1.6; display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
-    .patient-details > span { display: inline-block; }
+    .result-within-range { color: #067647; }
+    .result-near-range { color: #8a5700; }
+    .result-out-of-range { color: #b42318; }
   </style>
 </head>
 <body>
@@ -39,13 +40,10 @@
     </section>
 
     <section id="record" hidden>
-      <p class="patient-details">
-        <span><strong>Name:</strong> <button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button></span>
-        <span><strong>Date of birth:</strong> <button id="patient-dob" class="identity-toggle" type="button" aria-expanded="false"></button></span>
-        <span id="identity-details"></span>
-      </p>
+
 
       <div class="section-heading"><h2>Health information</h2><button id="expand-all" type="button" aria-pressed="false">Expand all</button></div>
+      <p class="muted" id="result-range-guide">Result status uses the Observation reference range when available. Near range means within 10% of a listed boundary; results without a usable range are left unclassified.</p>
       <details class="health-section" id="section-problems"><summary>Medical History</summary><ul id="problems"></ul></details>
       <details class="health-section" id="section-allergies"><summary>Allergies</summary><ul id="allergies"></ul></details>
       <details class="health-section" id="section-medications"><summary>Medications</summary><ul id="medications"></ul></details>
@@ -136,17 +134,6 @@
     function showSummary(data) {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
-      var patient = data.patient;
-      var nameButton = document.getElementById("patient-name");
-      var nameParts = formatPrivacyName(patient);
-      nameButton.textContent = nameParts.private;
-      nameButton.dataset.private = nameParts.private;
-      nameButton.dataset.full = nameParts.full;
-      var dobButton = document.getElementById("patient-dob");
-      dobButton.textContent = formatBirthDate(patient.birthDate, false);
-      dobButton.dataset.private = formatBirthDate(patient.birthDate, false);
-      dobButton.dataset.full = formatBirthDate(patient.birthDate, true);
-      document.getElementById("identity-details").textContent = "Sex: " + (patient.gender || "not recorded") + " · Age: " + formatAge(patient.birthDate);
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
       fillList("medications", data.medications, medicationName);
@@ -155,8 +142,6 @@
     }
 
     document.getElementById("expand-all").addEventListener("click", toggleAllSections);
-    document.getElementById("patient-name").addEventListener("click", togglePrivateDetail);
-    document.getElementById("patient-dob").addEventListener("click", togglePrivateDetail);
 
     // This expands or collapses all health sections together and updates the button label to show the next action.
     function toggleAllSections() {
@@ -169,38 +154,6 @@
       button.textContent = expand ? "Collapse all" : "Expand all";
     }
 
-    // This switches the clicked name or birth date between its privacy display and full value; the student sees the value expand in place.
-    function togglePrivateDetail(event) {
-      var button = event.currentTarget;
-      var expanded = button.getAttribute("aria-expanded") === "true";
-      button.textContent = expanded ? button.dataset.private : button.dataset.full;
-      button.setAttribute("aria-expanded", String(!expanded));
-    }
-
-    // This reads Patient.name fields safely and returns an initial plus family name and the full name for click-to-reveal.
-    function formatPrivacyName(patient) {
-      var names = Array.isArray(patient.name) ? patient.name : [];
-      var name = names.filter(function (item) { return item && item.use === "official"; })[0] || names[0] || {};
-      var givenNames = Array.isArray(name.given) ? name.given.filter(Boolean) : [];
-      var first = givenNames[0] || "";
-      var family = name.family || "";
-      var privateName = (first ? first.charAt(0).toUpperCase() + ". " : "") + family;
-      var fullName = (givenNames.join(" ") + " " + family).trim() || name.text || "Name not recorded";
-      return { private: privateName || "Name not recorded", full: fullName };
-    }
-
-    // This reads Patient.birthDate and returns month/year for the default display or the full date after the student clicks it.
-    function formatBirthDate(birthDate, expanded) {
-      if (!birthDate) return "Birth date not recorded";
-      if (expanded) return birthDate;
-      var parts = birthDate.split("-");
-      var year = parts[0];
-      var month = Number(parts[1]);
-      if (!month || month < 1 || month > 12) return year || "Birth date not recorded";
-      var monthName = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][month - 1];
-      return monthName + " " + year;
-    }
-
     function fillList(id, items, label) {
       var list = document.getElementById(id);
       list.textContent = "";
@@ -211,13 +164,21 @@
         return;
       }
       var sortedItems = items.map(function (item) {
-        return { item: item, text: label(item) || "Unnamed" };
+        return {
+          item: item,
+          text: label(item) || "Unnamed",
+          status: id === "results" ? resultStatus(item) : null
+        };
       }).sort(function (a, b) {
         return a.text.localeCompare(b.text, undefined, { sensitivity: "base" });
       });
       sortedItems.forEach(function (row) {
         var li = document.createElement("li");
         li.textContent = row.text;
+        if (row.status && row.status.label) {
+          li.className = row.status.className;
+          li.textContent += " — " + row.status.label;
+        }
         list.appendChild(li);
       });
     }
@@ -364,25 +325,46 @@
       return name;
     }
 
-    function formatName(patient) {
-      var names = Array.isArray(patient.name) ? patient.name : [];
-      var name = names.filter(function (item) { return item.use === "official"; })[0] || names[0];
-      if (!name) return "Name not recorded";
-      if (name.text) return name.text;
-      var given = Array.isArray(name.given) ? name.given.join(" ") : "";
-      return (given + " " + (name.family || "")).trim() || "Name not recorded";
-    }
+    // This reads Observation.interpretation and referenceRange fields and returns the result's range status for both color and visible text.
+    function resultStatus(resource) {
+      var value = resource.valueQuantity && Number(resource.valueQuantity.value);
+      if (!Number.isFinite(value)) return null;
+      var codes = [];
+      (resource.interpretation || []).forEach(function (concept) {
+        (concept.coding || []).forEach(function (coding) {
+          if (coding.code) codes.push(String(coding.code).toUpperCase());
+        });
+      });
+      if (codes.some(function (code) { return ["H", "HH", "L", "LL", "A", "AA"].indexOf(code) >= 0; })) {
+        return { className: "result-out-of-range", label: "Outside reference range" };
+      }
 
-    function formatAge(birthDate) {
-      if (!birthDate) return "age not recorded";
-      var parts = birthDate.split("-");
-      var year = Number(parts[0]);
-      var month = Number(parts[1] || 1) - 1;
-      var day = Number(parts[2] || 1);
-      var today = new Date();
-      var age = today.getFullYear() - year;
-      if (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day)) age -= 1;
-      return age + " years";
+      var ranges = Array.isArray(resource.referenceRange) ? resource.referenceRange : [];
+      var usableRanges = ranges.filter(function (range) {
+        return (range.low && Number.isFinite(Number(range.low.value))) || (range.high && Number.isFinite(Number(range.high.value)));
+      });
+      if (!usableRanges.length) {
+        if (codes.indexOf("N") >= 0) return { className: "result-within-range", label: "Within reference range" };
+        return null;
+      }
+
+      var nearAny = false;
+      var insideAny = false;
+      usableRanges.forEach(function (range) {
+        var low = range.low ? Number(range.low.value) : null;
+        var high = range.high ? Number(range.high.value) : null;
+        var below = low !== null && value < low;
+        var above = high !== null && value > high;
+        if (below || above) return;
+        insideAny = true;
+        var width = low !== null && high !== null ? Math.abs(high - low) : null;
+        var lowMargin = low === null ? 0 : (width || Math.abs(low) || 1) * 0.1;
+        var highMargin = high === null ? 0 : (width || Math.abs(high) || 1) * 0.1;
+        if ((low !== null && value - low <= lowMargin) || (high !== null && high - value <= highMargin)) nearAny = true;
+      });
+      if (!insideAny) return { className: "result-out-of-range", label: "Outside reference range" };
+      if (nearAny) return { className: "result-near-range", label: "Near reference range boundary" };
+      return { className: "result-within-range", label: "Within reference range" };
     }
 
     function base64url(value) {
