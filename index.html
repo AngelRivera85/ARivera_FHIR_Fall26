@@ -12,6 +12,7 @@
     h2 { font-size: 1.1rem; margin-bottom: 0.3rem; }
     ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
     button, textarea { font: inherit; }
+    button.identity-toggle { border: 0; background: transparent; color: inherit; padding: 0; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
     textarea { width: 100%; min-height: 6rem; }
     .error { color: #8a1f1f; }
     .muted { color: #444; }
@@ -32,7 +33,7 @@
 
     <section id="record" hidden>
       <h2>Patient</h2>
-      <p id="identity"></p>
+      <p><button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button><span> · </span><button id="patient-dob" class="identity-toggle" type="button" aria-expanded="false"></button><span id="identity-details"></span></p>
 
       <h2>Problems</h2>
       <ul id="problems"></ul>
@@ -119,17 +120,56 @@
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
       var patient = data.patient;
-      document.getElementById("identity").textContent = [
-        formatName(patient),
-        patient.gender || "gender not recorded",
-        patient.birthDate || "birth date not recorded",
-        formatAge(patient.birthDate)
-      ].join(" · ");
+      var nameButton = document.getElementById("patient-name");
+      var nameParts = formatPrivacyName(patient);
+      nameButton.textContent = nameParts.private;
+      nameButton.dataset.private = nameParts.private;
+      nameButton.dataset.full = nameParts.full;
+      var dobButton = document.getElementById("patient-dob");
+      dobButton.textContent = formatBirthDate(patient.birthDate, false);
+      dobButton.dataset.private = formatBirthDate(patient.birthDate, false);
+      dobButton.dataset.full = formatBirthDate(patient.birthDate, true);
+      document.getElementById("identity-details").textContent = " · " + (patient.gender || "gender not recorded") + " · " + formatAge(patient.birthDate);
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
       fillList("medications", data.medications, medicationName);
       fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); });
       fillList("results", data.results, resultLine);
+    }
+
+    document.getElementById("patient-name").addEventListener("click", togglePrivateDetail);
+    document.getElementById("patient-dob").addEventListener("click", togglePrivateDetail);
+
+    // This switches the clicked name or birth date between its privacy display and full value; the student sees the value expand in place.
+    function togglePrivateDetail(event) {
+      var button = event.currentTarget;
+      var expanded = button.getAttribute("aria-expanded") === "true";
+      button.textContent = expanded ? button.dataset.private : button.dataset.full;
+      button.setAttribute("aria-expanded", String(!expanded));
+    }
+
+    // This reads Patient.name fields safely and returns an initial plus family name and the full name for click-to-reveal.
+    function formatPrivacyName(patient) {
+      var names = Array.isArray(patient.name) ? patient.name : [];
+      var name = names.filter(function (item) { return item && item.use === "official"; })[0] || names[0] || {};
+      var givenNames = Array.isArray(name.given) ? name.given.filter(Boolean) : [];
+      var first = givenNames[0] || "";
+      var family = name.family || "";
+      var privateName = (first ? first.charAt(0).toUpperCase() + ". " : "") + family;
+      var fullName = (givenNames.join(" ") + " " + family).trim() || name.text || "Name not recorded";
+      return { private: privateName || "Name not recorded", full: fullName };
+    }
+
+    // This reads Patient.birthDate and returns month/year for the default display or the full date after the student clicks it.
+    function formatBirthDate(birthDate, expanded) {
+      if (!birthDate) return "Birth date not recorded";
+      if (expanded) return birthDate;
+      var parts = birthDate.split("-");
+      var year = parts[0];
+      var month = Number(parts[1]);
+      if (!month || month < 1 || month > 12) return year || "Birth date not recorded";
+      var monthName = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][month - 1];
+      return monthName + " " + year;
     }
 
     function fillList(id, items, label) {
@@ -279,7 +319,9 @@
       var name = codeText(resource.code) || "Result";
       var quantity = resource.valueQuantity;
       if (quantity && quantity.value != null) {
-        return name + ": " + quantity.value + (quantity.unit ? " " + quantity.unit : "");
+        var numericValue = Number(quantity.value);
+        var formattedValue = Number.isFinite(numericValue) ? numericValue.toFixed(2) : quantity.value;
+        return name + ": " + formattedValue + (quantity.unit ? " " + quantity.unit : "");
       }
       if (resource.valueString) return name + ": " + resource.valueString;
       return name;
