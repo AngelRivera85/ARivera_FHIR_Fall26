@@ -167,7 +167,7 @@
 
     <section id="record" hidden>
       <p id="photo-status" class="photo-status" role="status" hidden>
-        Your selected photo will be included in the Patient record inside the encrypted Health Link.
+        <span id="photo-status-message">Your selected photo will be included in the Patient record inside the encrypted Health Link.</span>
         <button id="remove-patient-photo" type="button">Remove photo</button>
       </p>
       <p class="patient-details">
@@ -307,12 +307,17 @@
         preview.src = "data:" + selectedPatientPhoto.contentType + ";base64," + selectedPatientPhoto.data;
         preview.hidden = false;
         status.hidden = false;
+        document.getElementById("photo-status-message").textContent = "Your selected photo will be included in the Patient record inside the encrypted Health Link.";
         document.getElementById("patient-photo-slot").dataset.hint = "Change your photo";
         document.getElementById("patient-photo-slot").title = "Change your photo";
       } catch (error) {
         selectedPatientPhoto = null;
+        document.getElementById("patient-photo-input").value = "";
+        var failedPreview = document.getElementById("patient-photo-preview");
+        failedPreview.removeAttribute("src");
+        failedPreview.hidden = true;
         status.hidden = false;
-        status.textContent = error.message || "We could not read that image. Choose a JPEG, PNG, or WebP image under 20 MB.";
+        document.getElementById("photo-status-message").textContent = error.message || "We could not read that image. Choose a JPEG, PNG, or WebP image under 20 MB.";
       }
     });
 
@@ -412,7 +417,7 @@
 
     // This reads the chosen image, resizes it for a lightweight Patient.photo attachment, and returns base64 data for the Health Link.
     async function preparePatientPhoto(file) {
-      if (!/^image\\/(jpeg|png|webp)$/i.test(file.type)) {
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
         throw new Error("Choose a JPEG, PNG, or WebP image.");
       }
       if (file.size > 20 * 1024 * 1024) {
