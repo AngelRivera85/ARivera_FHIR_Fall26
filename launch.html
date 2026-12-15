@@ -5,12 +5,82 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in | SMART Patient App</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
-</head>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #173b36; --muted: #506964; --green: #236b5e; --green-dark: #194f46;
+      --line: #cbdcd6; --paper: #fff; --canvas: #f3f7f5;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink); background: var(--canvas);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; font-size: 1rem; line-height: 1.55;
+      background:
+        radial-gradient(ellipse at 7% 14%, rgba(183, 220, 203, .30), transparent 27rem),
+        radial-gradient(ellipse at 95% 48%, rgba(198, 222, 232, .28), transparent 31rem),
+        radial-gradient(ellipse at 18% 92%, rgba(220, 238, 228, .42), transparent 30rem),
+        var(--canvas);
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .22;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none'%3E%3Cpath d='M22 145c18-7 27-20 31-39 4-17 13-29 29-35M47 108c-12-3-20-10-25-21 13-2 24 2 31 13M64 81c-1-13 3-24 14-33 7 12 6 23-1 34M133 43c11 5 18 13 20 25-12 0-21-5-26-15M126 133c8-10 18-14 30-13-3 12-10 19-22 21' stroke='%2394B9AA' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='113' cy='102' r='3' fill='%23E8B86A'/%3E%3Ccircle cx='35' cy='43' r='2' fill='%2394B9AA'/%3E%3C/svg%3E");
+      background-size: 180px 180px;
+    }
+    main { position: relative; z-index: 1; width: min(100% - 2rem, 52rem); margin: 0 auto; padding: 2rem 0 3rem; }
+    .page-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+      padding: clamp(1.35rem, 4vw, 2rem); border: 1px solid #d7e7df; border-radius: 1.25rem;
+      background: linear-gradient(120deg, #e6f4ee 0%, #f1f8f6 65%, #eaf4f7 100%);
+      box-shadow: 0 8px 24px rgba(30, 77, 65, .07);
+    }
+    .eyebrow { color: var(--green); font-size: .76rem; font-weight: 750; letter-spacing: .11em; margin: 0 0 .3rem; }
+    h1 { color: var(--ink); font-size: clamp(1.9rem, 6vw, 2.45rem); line-height: 1.15; margin: 0; }
+    .page-intro { color: var(--muted); margin: .6rem 0 0; max-width: 37rem; }
+    .header-art { flex: 0 0 auto; width: 5.25rem; height: 5.25rem; display: grid; place-items: center; border-radius: 50%; background: #d5ebe1; }
+    .header-art svg { width: 3.5rem; height: 3.5rem; }
+    .launch-card {
+      display: flex; align-items: flex-start; gap: 1rem; margin-top: 1.25rem; padding: clamp(1.2rem, 4vw, 1.6rem);
+      border: 1px solid var(--line); border-radius: 1rem; background: var(--paper);
+      box-shadow: 0 5px 18px rgba(30, 77, 65, .045);
+    }
+    .spinner { flex: 0 0 auto; width: 1.6rem; height: 1.6rem; border: 3px solid #d5e9e0; border-top-color: var(--green); border-radius: 50%; animation: spin .9s linear infinite; margin-top: .2rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .launch-copy h2 { margin: 0; color: var(--ink); font-size: 1.18rem; }
+    .launch-copy p { margin: .35rem 0 0; color: var(--muted); }
+    .launch-error { margin-top: .8rem !important; padding: .75rem .9rem; border: 1px solid #e6c5bf; border-radius: .65rem; background: #fff7f4; color: #8b332c !important; overflow-wrap: anywhere; }
+    [hidden] { display: none !important; }
+    @media (max-width: 34rem) {
+      main { width: min(100% - 1.2rem, 52rem); padding-top: 1rem; }
+      .header-art { width: 3.75rem; height: 3.75rem; }
+      .header-art svg { width: 2.65rem; height: 2.65rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  </style></head>
 <body>
   <main>
-    <h1>Starting patient sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in there as the patient, then the sandbox sends you back here.</p>
-    <p id="error"></p>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">YOUR HEALTH AT A GLANCE</p>
+        <h1>My summary</h1>
+        <p class="page-intro">A clear view of your health information, all in one place.</p>
+      </div>
+      <div class="header-art" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="32" cy="32" r="29" fill="#B7DCCB"/>
+          <path d="M32 17v30M17 32h30" stroke="#236B5E" stroke-width="7" stroke-linecap="round"/>
+          <circle cx="49" cy="15" r="6" fill="#E8B86A"/>
+        </svg>
+      </div>
+    </header>
+    <section class="launch-card" aria-labelledby="launch-heading">
+      <div class="spinner" id="launch-spinner" aria-hidden="true"></div>
+      <div class="launch-copy">
+        <h2 id="launch-heading">Starting patient sign-in…</h2>
+        <p id="launch-message" role="status" aria-live="polite">Connecting to the SMART sandbox. You’ll be asked to sign in there and then returned to your summary.</p>
+        <p id="error" class="launch-error" role="alert" hidden></p>
+      </div>
+    </section>
   </main>
   <script>
     // Patient standalone against the SMART Health IT R4 sandbox.
@@ -41,8 +111,12 @@
       redirectUri: "index.html",
       iss: sandboxIss
     }).catch(function (error) {
-      document.querySelector("h1").textContent = "Could not start sign-in";
-      document.getElementById("error").textContent = error.message || String(error);
+      document.getElementById("launch-heading").textContent = "Could not start sign-in";
+      document.getElementById("launch-message").hidden = true;
+      document.getElementById("launch-spinner").hidden = true;
+      var errorNode = document.getElementById("error");
+      errorNode.hidden = false;
+      errorNode.textContent = error.message || String(error);
     });
   </script>
 </body>
