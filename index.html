@@ -22,10 +22,6 @@
     details.health-section summary:focus-visible, button:focus-visible { outline: 3px solid #155eef; outline-offset: 2px; }
     .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .section-heading h2 { margin: 0; }
-    .result-within-range { color: #067647; }
-    .result-near-range { color: #8a5700; }
-    .result-out-of-range { color: #b42318; font-weight: 600; }
-    .result-unclassified { color: #444; }
     .patient-details { font-size: 1.2rem; line-height: 1.6; font-weight: 700; display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .5rem 0 1.25rem; }
     .patient-details > span { display: inline-block; }
   </style>
@@ -45,12 +41,15 @@
     <section id="record" hidden>
       <p class="patient-details">
         <span><button id="patient-name" class="identity-toggle" type="button" aria-expanded="false"></button></span>
+        <span aria-hidden="true">·</span>
         <span><button id="patient-dob" class="identity-toggle" type="button" aria-expanded="false"></button></span>
-        <span id="identity-details"></span>
+        <span aria-hidden="true">·</span>
+        <span id="patient-sex"></span>
+        <span aria-hidden="true">·</span>
+        <span id="patient-age"></span>
       </p>
 
       <div class="section-heading"><h2>Health information</h2><button id="expand-all" type="button" aria-pressed="false">Expand all</button></div>
-      <p class="muted" id="result-range-guide">Result status uses the Observation reference range when available. Near range means within 10% of a listed boundary; results without a usable range are left unclassified.</p>
       <details class="health-section" id="section-problems"><summary>Medical History</summary><ul id="problems"></ul></details>
       <details class="health-section" id="section-allergies"><summary>Allergies</summary><ul id="allergies"></ul></details>
       <details class="health-section" id="section-medications"><summary>Medications</summary><ul id="medications"></ul></details>
@@ -151,7 +150,9 @@
       dobButton.textContent = formatBirthDate(patient.birthDate, false);
       dobButton.dataset.private = formatBirthDate(patient.birthDate, false);
       dobButton.dataset.full = formatBirthDate(patient.birthDate, true);
-      document.getElementById("identity-details").textContent = (patient.gender || "Sex not recorded") + " · " + formatAge(patient.birthDate);
+      var sex = patient.gender || "Sex not recorded";
+      document.getElementById("patient-sex").textContent = sex.charAt(0).toUpperCase() + sex.slice(1);
+      document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
       fillList("medications", data.medications, medicationName);
@@ -229,22 +230,13 @@
         return;
       }
       var sortedItems = items.map(function (item) {
-        return {
-          item: item,
-          text: label(item) || "Unnamed",
-          status: id === "results" ? resultStatus(item) : null
-        };
+        return { text: label(item) || "Unnamed" };
       }).sort(function (a, b) {
         return a.text.localeCompare(b.text, undefined, { sensitivity: "base" });
       });
       sortedItems.forEach(function (row) {
         var li = document.createElement("li");
         li.textContent = row.text;
-        if (row.status && row.status.label) {
-          li.className = row.status.className;
-          li.style.color = row.status.color;
-          li.textContent += " — " + row.status.label;
-        }
         list.appendChild(li);
       });
     }
@@ -379,17 +371,12 @@
         || "Medication";
     }
 
-    // This reads an Observation valueQuantity or its components and displays numeric result values to two decimal places.
+    // This reads an Observation valueQuantity and displays its value to two decimal places with the unit.
     function resultLine(resource) {
       var name = codeText(resource.code) || "Result";
-      if (resource.valueQuantity && resource.valueQuantity.value != null) {
-        return name + ": " + quantityText(resource.valueQuantity);
-      }
-      if (Array.isArray(resource.component) && resource.component.length) {
-        var componentLines = resource.component.map(function (part) {
-          return (codeText(part.code) || "Component") + " " + quantityText(part.valueQuantity);
-        });
-        return name + ": " + componentLines.join("; ");
+      var quantity = resource.valueQuantity;
+      if (quantity && quantity.value != null) {
+        return name + ": " + quantityText(quantity);
       }
       if (resource.valueString) return name + ": " + resource.valueString;
       return name;
@@ -401,74 +388,6 @@
       var number = Number(quantity.value);
       var value = Number.isFinite(number) ? number.toFixed(2) : quantity.value;
       return value + (quantity.unit ? " " + quantity.unit : "");
-    }
-
-    // This checks Observation and component interpretation/referenceRange fields so statuses get a visible color and text label.
-    function resultStatus(resource) {
-      var statuses = [];
-      if (resource.valueQuantity && resource.valueQuantity.value != null) {
-        statuses.push(measurementStatus(resource.valueQuantity, resource.referenceRange, resource.interpretation));
-      }
-      if (Array.isArray(resource.component)) {
-        resource.component.forEach(function (component) {
-          if (component.valueQuantity && component.valueQuantity.value != null) {
-            statuses.push(measurementStatus(
-              component.valueQuantity,
-              component.referenceRange && component.referenceRange.length ? component.referenceRange : resource.referenceRange,
-              component.interpretation && component.interpretation.length ? component.interpretation : resource.interpretation
-            ));
-          }
-        });
-      }
-      statuses = statuses.filter(Boolean);
-      if (!statuses.length) return null;
-      if (statuses.some(function (status) { return status.className === "result-out-of-range"; })) {
-        return { className: "result-out-of-range", color: "#b42318", label: "Outside reference range" };
-      }
-      if (statuses.some(function (status) { return status.className === "result-near-range"; })) {
-        return { className: "result-near-range", color: "#8a5700", label: "Near reference range boundary" };
-      }
-      if (statuses.some(function (status) { return status.className === "result-within-range"; })) {
-        return { className: "result-within-range", color: "#067647", label: "Within reference range" };
-      }
-      return { className: "result-unclassified", color: "#444", label: "Reference range not provided" };
-    }
-
-    // This reads one value, its interpretation, and its reference bounds; the student sees its status or no status when the server provides no range.
-    function measurementStatus(quantity, ranges, interpretations) {
-      var value = Number(quantity.value);
-      if (!Number.isFinite(value)) return null;
-      var codes = [];
-      (interpretations || []).forEach(function (concept) {
-        (concept.coding || []).forEach(function (coding) {
-          if (coding.code) codes.push(String(coding.code).toUpperCase());
-        });
-      });
-      if (codes.some(function (code) { return ["H", "HH", "L", "LL", "A", "AA"].indexOf(code) >= 0; })) {
-        return { className: "result-out-of-range" };
-      }
-      var usableRanges = (Array.isArray(ranges) ? ranges : []).filter(function (range) {
-        return (range.low && Number.isFinite(Number(range.low.value))) || (range.high && Number.isFinite(Number(range.high.value)));
-      });
-      if (!usableRanges.length) {
-        if (codes.indexOf("N") >= 0) return { className: "result-within-range" };
-        return { className: "result-unclassified" };
-      }
-      var inAnyRange = false;
-      var nearAnyBoundary = false;
-      usableRanges.forEach(function (range) {
-        var low = range.low ? Number(range.low.value) : null;
-        var high = range.high ? Number(range.high.value) : null;
-        if ((low !== null && value < low) || (high !== null && value > high)) return;
-        inAnyRange = true;
-        var width = low !== null && high !== null ? Math.abs(high - low) : null;
-        var lowMargin = low === null ? 0 : (width || Math.abs(low) || 1) * 0.1;
-        var highMargin = high === null ? 0 : (width || Math.abs(high) || 1) * 0.1;
-        if ((low !== null && value - low <= lowMargin) || (high !== null && high - value <= highMargin)) nearAnyBoundary = true;
-      });
-      if (!inAnyRange) return { className: "result-out-of-range" };
-      if (nearAnyBoundary) return { className: "result-near-range" };
-      return { className: "result-within-range" };
     }
 
     function base64url(value) {
