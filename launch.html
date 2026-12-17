@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in | SMART Patient App</title>
+  <title>Sign in | I Love Me</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <style>
     :root {
@@ -37,8 +37,11 @@
     .eyebrow { color: var(--green); font-size: .76rem; font-weight: 750; letter-spacing: .11em; margin: 0 0 .3rem; }
     h1 { color: var(--ink); font-size: clamp(1.9rem, 6vw, 2.45rem); line-height: 1.15; margin: 0; }
     .page-intro { color: var(--muted); margin: .6rem 0 0; max-width: 37rem; }
-    .header-art { flex: 0 0 auto; width: 5.25rem; height: 5.25rem; display: grid; place-items: center; border-radius: 50%; background: #d5ebe1; }
-    .header-art svg { width: 3.5rem; height: 3.5rem; }
+    .header-brand {
+      flex: 0 0 auto; width: 6rem; height: 6rem; display: grid; place-items: center;
+      border: 1px solid #c3ded1; border-radius: 1rem; background: #dff0e8;
+    }
+    .header-brand svg { display: block; width: 5.55rem; height: 4rem; }
     .launch-card {
       display: flex; align-items: flex-start; gap: 1rem; margin-top: 1.25rem; padding: clamp(1.2rem, 4vw, 1.6rem);
       border: 1px solid var(--line); border-radius: 1rem; background: var(--paper);
@@ -52,8 +55,8 @@
     [hidden] { display: none !important; }
     @media (max-width: 34rem) {
       main { width: min(100% - 1.2rem, 52rem); padding-top: 1rem; }
-      .header-art { width: 3.75rem; height: 3.75rem; }
-      .header-art svg { width: 2.65rem; height: 2.65rem; }
+      .header-brand { width: 4.5rem; height: 4.5rem; }
+      .header-brand svg { width: 4.25rem; height: 3.2rem; }
     }
     @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
   </style></head>
@@ -62,14 +65,14 @@
     <header class="page-header">
       <div>
         <p class="eyebrow">YOUR HEALTH AT A GLANCE</p>
-        <h1>My summary</h1>
+        <h1>I Love Me</h1>
         <p class="page-intro">A clear view of your health information, all in one place.</p>
       </div>
-      <div class="header-art" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="32" cy="32" r="29" fill="#B7DCCB"/>
-          <path d="M32 17v30M17 32h30" stroke="#236B5E" stroke-width="7" stroke-linecap="round"/>
-          <circle cx="49" cy="15" r="6" fill="#E8B86A"/>
+      <div class="header-brand" role="img" aria-label="I Love Me logo">
+        <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <text x="7" y="57" fill="#173b36" font-family="system-ui, sans-serif" font-size="46" font-weight="900">I</text>
+          <path d="M60 58C54 52 43 42 43 33c0-7 8-11 14-5l3 3 3-3c6-6 14-2 14 5 0 9-11 19-17 25Z" fill="#d84b4b"/>
+          <text x="80" y="57" fill="#173b36" font-family="system-ui, sans-serif" font-size="36" font-weight="900">ME</text>
         </svg>
       </div>
     </header>
