@@ -266,22 +266,35 @@
       ]).then(function (rows) {
         summary = {
           patient: rows[0],
-          problems: rows[1],
-          allergies: rows[2],
-          medications: rows[3],
-          immunizations: rows[4],
-          results: rows[5]
+          problems: rows[1].items,
+          allergies: rows[2].items,
+          medications: rows[3].items,
+          immunizations: rows[4].items,
+          results: rows[5].items,
+          sectionFailures: {
+            problems: rows[1].failed,
+            allergies: rows[2].failed,
+            medications: rows[3].failed,
+            immunizations: rows[4].failed,
+            results: rows[5].failed
+          }
         };
         return summary;
       });
     }
 
+    // This requests one resource type for the signed-in patient and reads the matching resources from the response bundle; the student should see an error state if the request fails.
     function search(client, type, patientId) {
       return client.request(type + "?patient=" + encodeURIComponent(patientId) + "&_count=20")
         .then(function (bundle) {
-          return ((bundle && bundle.entry) || []).map(function (entry) { return entry.resource; }).filter(Boolean);
+          return {
+            items: ((bundle && bundle.entry) || []).map(function (entry) { return entry.resource; }).filter(Boolean),
+            failed: false
+          };
         })
-        .catch(function () { return []; });
+        .catch(function () {
+          return { items: [], failed: true };
+        });
     }
 
     function showSummary(data) {
@@ -306,11 +319,11 @@
       var sex = String(patient.gender || "Sex not recorded").trim().toLowerCase();
       document.getElementById("patient-sex").textContent = sex.charAt(0).toUpperCase() + sex.slice(1);
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
-      fillList("problems", data.problems, function (item) { return codeText(item.code); });
-      fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
-      fillList("medications", data.medications, medicationName);
-      fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); });
-      fillList("results", data.results, resultLine);
+      fillList("problems", data.problems, function (item) { return codeText(item.code); }, data.sectionFailures.problems);
+      fillList("allergies", data.allergies, function (item) { return codeText(item.code); }, data.sectionFailures.allergies);
+      fillList("medications", data.medications, medicationName, data.sectionFailures.medications);
+      fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); }, data.sectionFailures.immunizations);
+      fillList("results", data.results, resultLine, data.sectionFailures.results);
     }
 
     // This reads the selected local photo, creates a small preview and keeps it ready for the encrypted Health Link.
@@ -411,7 +424,7 @@
       return age + " years";
     }
 
-    function fillList(id, items, label) {
+    // This displays alphabetized results, a no-information message, or a request-failure message in the section list.\n    function fillList(id, items, label, failed) {
       var list = document.getElementById(id);
       list.textContent = "";
       if (!items.length) {
