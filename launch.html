@@ -48,13 +48,6 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .launch-copy h2 { margin: 0; color: var(--ink); font-size: 1.18rem; }
     .launch-copy p { margin: .35rem 0 0; color: var(--muted); }
-    .continue-button {
-      min-height: 2.9rem; margin-top: .85rem; padding: .55rem 1.05rem; border: 0; border-radius: .7rem;
-      background: var(--green); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
-      box-shadow: 0 3px 8px rgba(25, 79, 70, .18);
-    }
-    .continue-button:hover { background: var(--green-dark); }
-    .continue-button:focus-visible { outline: 3px solid #167a6b; outline-offset: 3px; }
     .launch-error { margin-top: .8rem !important; padding: .75rem .9rem; border: 1px solid #e6c5bf; border-radius: .65rem; background: #fff7f4; color: #8b332c !important; overflow-wrap: anywhere; }
     [hidden] { display: none !important; }
     @media (max-width: 34rem) {
@@ -81,11 +74,10 @@
       </div>
     </header>
     <section class="launch-card" aria-labelledby="launch-heading">
-      <div class="spinner" id="launch-spinner" aria-hidden="true" hidden></div>
+      <div class="spinner" id="launch-spinner" aria-hidden="true"></div>
       <div class="launch-copy">
         <h2 id="launch-heading">Starting patient sign-in…</h2>
-        <p id="launch-message">Continue to the secure SMART sandbox to sign in. The sign-in screen is hosted by SMART Health IT; after sign-in, you’ll return to your summary.</p>
-        <button class="continue-button" id="continue-sign-in" type="button">Continue to patient sign-in</button>
+        <p id="launch-message" role="status" aria-live="polite">Redirecting to the secure SMART sandbox. Sign in there, then you’ll return to your summary.</p>
         <p id="error" class="launch-error" role="alert" hidden></p>
       </div>
     </section>
@@ -107,31 +99,22 @@
       + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
       + "/fhir";
 
-    // This begins the existing SMART authorize flow when the patient chooses to continue; the next screen is the SMART sandbox sign-in page.
-    document.getElementById("continue-sign-in").addEventListener("click", function () {
-      var button = document.getElementById("continue-sign-in");
-      button.hidden = true;
-      document.getElementById("launch-spinner").hidden = false;
-      document.getElementById("launch-heading").textContent = "Connecting to secure sign-in…";
-      document.getElementById("launch-message").textContent = "Opening the SMART sandbox sign-in page.";
-
-      FHIR.oauth2.authorize({
-        // Public client. The sandbox does not require a registered secret.
-        clientId: "my_web_app",
-        // launch/patient asks the sandbox to pick the patient during sign-in.
-        scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
-        // Must be this app's index.html. fhir-client turns the relative URL into the full GitHub Pages URL.
-        redirectUri: "index.html",
-        iss: sandboxIss
-      }).catch(function (error) {
-        document.getElementById("launch-heading").textContent = "Could not start sign-in";
-        document.getElementById("launch-message").textContent = "Please try again.";
-        document.getElementById("launch-spinner").hidden = true;
-        var errorNode = document.getElementById("error");
-        errorNode.hidden = false;
-        errorNode.textContent = error.message || String(error);
-        button.hidden = false;
-      });
+    // authorize() redirects the browser to the SMART sandbox as soon as launch.html opens.
+    FHIR.oauth2.authorize({
+      // Public client. The sandbox does not require a registered secret.
+      clientId: "my_web_app",
+      // launch/patient asks the sandbox to pick the patient during sign-in.
+      scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
+      // Must be this app's index.html. fhir-client turns the relative URL into the full GitHub Pages URL.
+      redirectUri: "index.html",
+      iss: sandboxIss
+    }).catch(function (error) {
+      document.getElementById("launch-heading").textContent = "Could not start sign-in";
+      document.getElementById("launch-message").textContent = "Please try again.";
+      document.getElementById("launch-spinner").hidden = true;
+      var errorNode = document.getElementById("error");
+      errorNode.hidden = false;
+      errorNode.textContent = error.message || String(error);
     });
   </script>
 </body>
